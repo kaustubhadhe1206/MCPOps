@@ -1,0 +1,30 @@
+[
+  {
+    "ts": "2026-05-19T14:08:12Z",
+    "level": "error",
+    "service": "api-service",
+    "msg": "Connection pool exhausted; max=20, in_use=20, waiters=47",
+    "trace_id": "7f3a9b2c"
+  },
+  {
+    "ts": "2026-05-19T14:09:01Z",
+    "level": "error",
+    "service": "api-service",
+    "msg": "Slow query detected: SELECT * FROM users WHERE last_seen > $1 (3812ms)",
+    "trace_id": "8c4b1d7e"
+  },
+  {
+    "ts": "2026-05-19T14:09:45Z",
+    "level": "error",
+    "service": "api-service",
+    "msg": "Connection pool exhausted; max=20, in_use=20, waiters=53",
+    "trace_id": "9d5c2e8f"
+  },
+  {
+    "ts": "2026-05-19T14:11:22Z",
+    "level": "error",
+    "service": "api-service",
+    "msg": "Request timeout on /api/v1/feed (>5000ms)",
+    "trace_id": "ae6d3f9a"
+  }
+]

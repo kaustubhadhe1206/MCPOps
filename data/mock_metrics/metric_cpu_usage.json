@@ -1,0 +1,18 @@
+{
+  "unit": "percent",
+  "current_value": 94.3,
+  "threshold": 80,
+  "anomaly_detected": true,
+  "datapoints": [
+    {"ts": "2026-05-19T14:00:00Z", "value": 42.1},
+    {"ts": "2026-05-19T14:02:00Z", "value": 41.8},
+    {"ts": "2026-05-19T14:04:00Z", "value": 43.5},
+    {"ts": "2026-05-19T14:06:00Z", "value": 67.2},
+    {"ts": "2026-05-19T14:08:00Z", "value": 88.4},
+    {"ts": "2026-05-19T14:10:00Z", "value": 91.7},
+    {"ts": "2026-05-19T14:12:00Z", "value": 93.5},
+    {"ts": "2026-05-19T14:14:00Z", "value": 94.3}
+  ],
+  "service": "api-service",
+  "instance": "api-service-7d8c9f-x4z2k"
+}

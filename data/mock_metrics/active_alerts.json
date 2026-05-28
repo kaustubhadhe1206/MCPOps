@@ -1,0 +1,19 @@
+[
+  {
+    "alert_name": "HighCPUUsage",
+    "severity": "critical",
+    "service": "api-service",
+    "instance": "api-service-7d8c9f-x4z2k",
+    "started_at": "2026-05-19T14:06:00Z",
+    "value": 94.3,
+    "description": "CPU usage above 90% for 5+ minutes"
+  },
+  {
+    "alert_name": "ElevatedErrorRate",
+    "severity": "warning",
+    "service": "api-service",
+    "started_at": "2026-05-19T14:08:00Z",
+    "value": 0.042,
+    "description": "Error rate above 4%"
+  }
+]
