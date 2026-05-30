@@ -22,11 +22,24 @@ function preview(r) {
   return s.length > 180 ? s.slice(0, 180) + "…" : s;
 }
 
+const INC_COLORS = ["inc-0", "inc-1", "inc-2"];
+
+function IncBadge({ ev }) {
+  if (ev.incident_total == null || ev.incident_total <= 1) return null;
+  const cls = INC_COLORS[ev.incident_id % INC_COLORS.length];
+  return (
+    <span className={`ev-inc-badge ${cls}`}>
+      INC-{ev.incident_id + 1}
+    </span>
+  );
+}
+
 export function EventRow({ ev }) {
   if (ev.type === "thinking") {
     return (
       <div className="ev ev-think">
         <div className="ev-meta">
+          <IncBadge ev={ev} />
           <span className="ev-tag">THINK</span>
           <span className="ev-ts">{hms(ev.ts)}</span>
         </div>
@@ -40,6 +53,7 @@ export function EventRow({ ev }) {
     return (
       <div className="ev ev-call">
         <div className="ev-meta">
+          <IncBadge ev={ev} />
           <span className={`ev-badge ${BADGE[ev.server] || "b-metrics"}`}>
             {ev.server.toUpperCase()}
           </span>

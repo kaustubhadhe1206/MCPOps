@@ -230,12 +230,130 @@ def scenario_false_alarm(state: ClusterState) -> ClusterState:
     return state
 
 
+def scenario_triple_failure(state: ClusterState) -> ClusterState:
+    """
+    MULTI-AGENT (3): three fully independent failures simultaneously.
+    api-service CPU spike, worker-service memory leak, payment-service tax NPE.
+    triage_alerts() splits into 3 groups → 3 parallel agents.
+    """
+    # --- api-service: CPU spike from traffic surge ---
+    a = state.metrics["api-service"]
+    a["cpu_usage"] = 94.3
+    a["request_latency_p99"] = 480.0
+    state.alerts.append({
+        "alert_name": "HighCPUUsage", "severity": "critical",
+        "service": "api-service", "value": 94.3,
+        "description": "CPU above 90% for 5+ minutes",
+    })
+    state.logs["api-service"] = [
+        {"level": "warn", "service": "api-service",
+         "msg": "CPU throttling detected, request queue growing"},
+        {"level": "error", "service": "api-service",
+         "msg": "Request timeout on /api/v1/feed (>5000ms)"},
+    ]
+
+    # --- worker-service: unbounded memory cache ---
+    w = state.metrics["worker-service"]
+    w["memory_usage"] = 91.5
+    w["cpu_usage"] = 62.0
+    state.alerts.append({
+        "alert_name": "HighMemoryUsage", "severity": "critical",
+        "service": "worker-service", "value": 91.5,
+        "description": "Memory above 90%, OOMKill imminent",
+    })
+    state.logs["worker-service"] = [
+        {"level": "error", "service": "worker-service",
+         "msg": "Allocation failed: unbounded cache 'user_sessions' at 2.1GB"},
+    ]
+
+    # --- payment-service: tax logic NPE for EU region ---
+    p = state.metrics["payment-service"]
+    p["error_rate"] = 0.18
+    state.alerts.append({
+        "alert_name": "ElevatedErrorRate", "severity": "critical",
+        "service": "payment-service", "value": 0.18,
+        "description": "Error rate above 15%",
+    })
+    state.logs["payment-service"] = [
+        {"level": "error", "service": "payment-service",
+         "msg": "NullPointerException in computeTax() for region=EU"},
+    ]
+
+    state.recent_deploys = [
+        {"service": "api-service", "sha": "f1a3c9e",
+         "title": "feat(api): remove rate limiting for internal traffic", "deployed_at": "2 hours ago"},
+        {"service": "worker-service", "sha": "b2f8a1c",
+         "title": "feat: cache user sessions in memory", "deployed_at": "6 hours ago"},
+        {"service": "payment-service", "sha": "c7e2d9f",
+         "title": "refactor: new tax calculation module", "deployed_at": "20 minutes ago"},
+    ]
+    state.root_cause_service = "api-service + worker-service + payment-service"
+    state.root_cause_summary = (
+        "Three independent failures: api-service CPU from rate-limit removal (f1a3c9e) "
+        "+ unbounded session cache OOM (worker-service, b2f8a1c) "
+        "+ tax NPE for EU region (payment-service, c7e2d9f)"
+    )
+    state.scenario_name = "triple_failure"
+    return state
+
+
+def scenario_dual_failure(state: ClusterState) -> ClusterState:
+    """
+    MULTI-AGENT: two fully independent failures happening simultaneously.
+    worker-service has an unbounded memory cache; payment-service has a tax NPE.
+    These services share no dependencies, so triage_alerts() splits them into
+    two separate incident groups, each handled by its own agent in parallel.
+    """
+    # --- worker-service: memory leak from session cache ---
+    w = state.metrics["worker-service"]
+    w["memory_usage"] = 91.5
+    w["cpu_usage"] = 62.0
+    state.alerts.append({
+        "alert_name": "HighMemoryUsage", "severity": "critical",
+        "service": "worker-service", "value": 91.5,
+        "description": "Memory above 90%, OOMKill imminent",
+    })
+    state.logs["worker-service"] = [
+        {"level": "error", "service": "worker-service",
+         "msg": "Allocation failed: unbounded cache 'user_sessions' at 2.1GB"},
+    ]
+
+    # --- payment-service: tax logic NPE for EU region ---
+    p = state.metrics["payment-service"]
+    p["error_rate"] = 0.18
+    state.alerts.append({
+        "alert_name": "ElevatedErrorRate", "severity": "critical",
+        "service": "payment-service", "value": 0.18,
+        "description": "Error rate above 15%",
+    })
+    state.logs["payment-service"] = [
+        {"level": "error", "service": "payment-service",
+         "msg": "NullPointerException in computeTax() for region=EU"},
+    ]
+
+    state.recent_deploys = [
+        {"service": "worker-service", "sha": "b2f8a1c",
+         "title": "feat: cache user sessions in memory", "deployed_at": "6 hours ago"},
+        {"service": "payment-service", "sha": "c7e2d9f",
+         "title": "refactor: new tax calculation module", "deployed_at": "20 minutes ago"},
+    ]
+    state.root_cause_service = "worker-service + payment-service"
+    state.root_cause_summary = (
+        "Two independent failures: unbounded session cache (worker-service) "
+        "+ tax NPE for EU region (payment-service)"
+    )
+    state.scenario_name = "dual_failure"
+    return state
+
+
 ALL_SCENARIOS = [
     scenario_simple_cpu,
     scenario_memory_leak,
     scenario_db_cascade,
     scenario_partial_payment_failure,
     scenario_false_alarm,
+    scenario_dual_failure,
+    scenario_triple_failure,
 ]
 
 

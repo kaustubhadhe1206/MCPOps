@@ -23,7 +23,7 @@ from pydantic import BaseModel
 from dotenv import load_dotenv
 
 from agent.chaos import inject_random_chaos, inject_specific, ALL_SCENARIOS
-from agent.core import run_agent
+from agent.core import run_multi_agent
 
 load_dotenv()
 
@@ -37,10 +37,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-
 class RunRequest(BaseModel):
     scenario: str | None = None  # None => random
-
 
 @app.get("/api/scenarios")
 def list_scenarios():
@@ -51,7 +49,6 @@ def list_scenarios():
             for fn in ALL_SCENARIOS
         ]
     }
-
 
 @app.post("/api/run")
 def run(req: RunRequest):
@@ -73,9 +70,9 @@ def run(req: RunRequest):
 
     def worker():
         try:
-            result = run_agent(state, on_event=on_event)
-            # send ground truth as a final grading event
-            q.put({"type": "ground_truth", **result["ground_truth"]})
+            results = run_multi_agent(state, on_event=on_event)
+            for r in results:
+                q.put({"type": "ground_truth", **r["ground_truth"]})
         except Exception as e:
             q.put({"type": "error", "text": str(e)})
         finally:
@@ -84,9 +81,8 @@ def run(req: RunRequest):
     threading.Thread(target=worker, daemon=True).start()
 
     def event_stream():
-        # send the initial alert immediately so the UI has context
-        first_alert = state.alerts[0] if state.alerts else {}
-        yield f"data: {json.dumps({'type': 'alert', 'alert': first_alert})}\n\n"
+        # send all active alerts immediately so the UI has context
+        yield f"data: {json.dumps({'type': 'alerts', 'alerts': state.alerts})}\n\n"
         while True:
             ev = q.get()
             if ev is DONE:

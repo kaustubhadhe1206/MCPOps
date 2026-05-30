@@ -136,6 +136,16 @@ body {
   background: var(--s1);
 }
 
+.incident-count {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  color: var(--amber);
+  text-transform: uppercase;
+  margin-left: 10px;
+  opacity: 0.85;
+}
+
 .topbar-right {
   display: flex;
   align-items: center;
@@ -292,6 +302,9 @@ body {
   display: flex;
   flex-direction: column;
   gap: 3px;
+}
+.alert-card + .alert-card {
+  margin-top: 6px;
 }
 
 .alert-sev {
@@ -536,6 +549,35 @@ body {
 .b-github  { background: var(--blue-d);   color: var(--blue); }
 .b-slack   { background: var(--purple-d); color: var(--purple); }
 .b-runbook { background: var(--orange-d); color: var(--orange); }
+
+/* incident badges for multi-agent runs */
+.ev-inc-badge {
+  font-size: 7.5px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  padding: 1px 5px;
+  border-radius: 2px;
+  margin-right: 4px;
+  text-transform: uppercase;
+}
+.inc-0 { background: rgba(232,163,40,0.18); color: #e8a328; border: 1px solid rgba(232,163,40,0.4); }
+.inc-1 { background: rgba(88,166,255,0.15); color: #58a6ff; border: 1px solid rgba(88,166,255,0.4); }
+.inc-2 { background: rgba(63,185,80,0.15);  color: #3fb950; border: 1px solid rgba(63,185,80,0.4); }
+
+/* multi-agent conclusion agent label */
+.conc-agent-label {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+  padding: 2px 8px;
+  display: inline-block;
+  border-radius: 2px;
+}
+.conc-agent-label.inc-0 { color: #e8a328; border-left: 2px solid #e8a328; background: rgba(232,163,40,0.08); }
+.conc-agent-label.inc-1 { color: #58a6ff; border-left: 2px solid #58a6ff; background: rgba(88,166,255,0.08); }
+.conc-agent-label.inc-2 { color: #3fb950; border-left: 2px solid #3fb950; background: rgba(63,185,80,0.08); }
 
 .ev-call-fn   { color: var(--blue); font-weight: 600; }
 .ev-call-args { color: var(--tm); }

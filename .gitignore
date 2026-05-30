@@ -6,3 +6,4 @@ env/
 # Ignore environment variables and secrets
 .env
 .env.*
+

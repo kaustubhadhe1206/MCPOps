@@ -1,40 +1,53 @@
 """
-CLI entrypoint. Run a single chaos-injected incident end-to-end.
+CLI entrypoint. Run a chaos-injected incident end-to-end.
+
+Uses run_multi_agent — triage_alerts() splits independent failures into groups
+and spawns one agent per group in parallel. Single-failure scenarios behave
+identically to before (1 group = 1 agent).
 
 Usage:
     python -m agent.run_cli                # random scenario
     python -m agent.run_cli db_cascade     # force a specific scenario
+    python -m agent.run_cli dual_failure    # 2 parallel agents
+    python -m agent.run_cli triple_failure  # 3 parallel agents
     python -m agent.run_cli --list         # list scenarios
-
-Scenarios: simple_cpu, memory_leak, db_cascade,
-           partial_payment_failure, false_alarm
 """
 import sys
+import threading
 from dotenv import load_dotenv
 
 from agent.chaos import inject_random_chaos, inject_specific, ALL_SCENARIOS
-from agent.core import run_agent
+from agent.core import run_multi_agent
+
+_print_lock = threading.Lock()
 
 
 def pretty_event(ev):
     t = ev["type"]
+    # prefix with [INC-N] when multiple agents are running
+    inc = ev.get("incident_total", 1)
+    prefix = f"[INC-{ev['incident_id'] + 1}] " if inc > 1 else ""
+
     if t == "thinking":
-        print(f"\n🧠 {ev['text'].strip()}\n")
+        with _print_lock:
+            print(f"\n🧠 {prefix}{ev['text'].strip()}\n")
     elif t == "tool_call":
-        print(f"  🔧 [{ev['server']}] {ev['tool']}({_fmt(ev['input'])})")
+        with _print_lock:
+            print(f"  🔧 {prefix}[{ev['server']}] {ev['tool']}({_fmt(ev['input'])})")
     elif t == "tool_result":
         r = ev["result"]
         printed = r.get("_printed") if isinstance(r, dict) else None
-        if printed:
-            print(f"     → {printed}")
-        else:
-            preview = str(r)[:120]
-            print(f"     → {preview}")
+        with _print_lock:
+            if printed:
+                print(f"     → {printed}")
+            else:
+                print(f"     → {str(r)[:120]}")
     elif t == "final":
-        print("\n" + "=" * 60)
-        print("AGENT CONCLUSION")
-        print("=" * 60)
-        print(ev["text"].strip())
+        with _print_lock:
+            print("\n" + "=" * 60)
+            print(f"AGENT CONCLUSION {prefix}".strip())
+            print("=" * 60)
+            print(ev["text"].strip())
 
 
 def _fmt(d: dict) -> str:
@@ -59,22 +72,25 @@ def main():
         state = inject_random_chaos()
         print(f"[chaos] Random scenario injected (hidden from agent)")
 
-    print(f"[chaos] Alert the agent will see: "
-          f"{state.alerts[0]['alert_name']} on {state.alerts[0]['service']}\n")
+    alert_summary = ", ".join(
+        f"{a['alert_name']} on {a['service']}" for a in state.alerts
+    )
+    print(f"[chaos] Active alerts: {alert_summary}\n")
     print("=" * 60)
     print("Agent investigating...")
     print("=" * 60)
 
-    result = run_agent(state, on_event=pretty_event)
+    results = run_multi_agent(state, on_event=pretty_event)
 
-    # Grade the agent against ground truth (the agent never saw this)
-    gt = result["ground_truth"]
+    # Grade all agents against ground truth (agents never saw this)
     print("\n" + "=" * 60)
     print("GROUND TRUTH (for grading — agent never saw this)")
     print("=" * 60)
-    print(f"Scenario:        {gt['scenario']}")
-    print(f"True root cause: {gt['root_cause_service']}")
-    print(f"Explanation:     {gt['root_cause_summary']}")
+    for r in results:
+        gt = r["ground_truth"]
+        print(f"Scenario:        {gt['scenario']}")
+        print(f"True root cause: {gt['root_cause_service']}")
+        print(f"Explanation:     {gt['root_cause_summary']}")
 
 
 if __name__ == "__main__":

@@ -40,7 +40,13 @@ export default function App() {
     run(picked);
   };
 
-  const finalEvent = events.find((e) => e.type === "final");
+  // alert is now an array (or null). derive single/multi state.
+  const alerts = alert ? (Array.isArray(alert) ? alert : [alert]) : [];
+  const incidentCount = events.reduce((max, e) =>
+    e.incident_total != null ? Math.max(max, e.incident_total) : max, 1);
+
+  const finalEvents = events.filter((e) => e.type === "final");
+  const finalEvent = finalEvents[finalEvents.length - 1] || null;
   const concludedService = finalEvent ? extractRootCause(finalEvent.text) : null;
   const matched =
     groundTruth && concludedService
@@ -67,6 +73,9 @@ export default function App() {
 
         <div className="topbar-center">
           {incidentId && <span className="incident-id">{incidentId}</span>}
+          {incidentCount > 1 && (
+            <span className="incident-count">{incidentCount} parallel agents</span>
+          )}
         </div>
 
         <div className="topbar-right">
@@ -108,15 +117,17 @@ export default function App() {
             </button>
           </div>
 
-          {alert && (
+          {alerts.length > 0 && (
             <div className="sb-section">
-              <div className="sb-label">Active Alert</div>
-              <div className="alert-card">
-                <div className="alert-sev">{alert.severity?.toUpperCase()}</div>
-                <div className="alert-name">{alert.alert_name}</div>
-                <div className="alert-svc">on {alert.service}</div>
-                <div className="alert-desc">{alert.description}</div>
-              </div>
+              <div className="sb-label">Active Alert{alerts.length > 1 ? "s" : ""}</div>
+              {alerts.map((a, i) => (
+                <div key={i} className="alert-card">
+                  <div className="alert-sev">{a.severity?.toUpperCase()}</div>
+                  <div className="alert-name">{a.alert_name}</div>
+                  <div className="alert-svc">on {a.service}</div>
+                  <div className="alert-desc">{a.description}</div>
+                </div>
+              ))}
             </div>
           )}
 
@@ -137,7 +148,7 @@ export default function App() {
             </div>
           )}
 
-          {!alert && !groundTruth && (
+          {alerts.length === 0 && !groundTruth && (
             <div className="sb-section">
               <div className="sb-label">How It Works</div>
               <div className="sb-hint">
@@ -178,19 +189,28 @@ export default function App() {
             </div>
           </div>
 
-          {finalEvent && (
+          {finalEvents.length > 0 && (
             <div className="conclusion">
               <div className="conc-bar">
-                <span className="conc-bar-title">Conclusion</span>
+                <span className="conc-bar-title">
+                  {finalEvents.length > 1 ? `Conclusions (${finalEvents.length} agents)` : "Conclusion"}
+                </span>
                 {matched !== null && (
                   <span className={`verdict ${matched ? "v-ok" : "v-miss"}`}>
                     {matched ? "✓ CORRECT" : "✗ MISSED ROOT CAUSE"}
                   </span>
                 )}
               </div>
-              <div className="conc-body">
-                <pre className="conc-text">{finalEvent.text.trim()}</pre>
-              </div>
+              {finalEvents.map((fe, i) => (
+                <div key={i} className="conc-body">
+                  {finalEvents.length > 1 && (
+                    <div className={`conc-agent-label inc-${i}`}>
+                      Agent {i + 1}
+                    </div>
+                  )}
+                  <pre className="conc-text">{fe.text.trim()}</pre>
+                </div>
+              ))}
             </div>
           )}
         </main>

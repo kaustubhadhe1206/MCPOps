@@ -4,12 +4,13 @@ diagnoses the incident.
 
 Uses LangGraph's prebuilt create_react_agent with a hand-written tool surface
 that mirrors the MCP server grouping. Each tool is prefixed with its owning
-server ID (metrics__, github__, etc.) so the routing concept holds.
+server ID (metrics__, github__ etc.) so the routing concept holds.
 
 Events flow through an on_event callback for SSE streaming to the frontend.
 """
 import os
 import json
+import threading
 from typing import Optional
 
 import httpx
@@ -20,6 +21,7 @@ from langchain_core.tools import StructuredTool
 from langgraph.prebuilt import create_react_agent
 
 from agent.chaos import ClusterState
+from agent.runbook_rag import search as rag_search
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -42,6 +44,49 @@ _METRIC_THRESHOLD = {
     "error_rate":          0.05,
     "request_latency_p99": 500.0,
 }
+
+
+_SERVICE_DEPS: dict[str, set[str]] = {
+    "api-service":     {"db-primary"},
+    "db-primary":      {"api-service"},
+    "worker-service":  set(),
+    "payment-service": set(),
+}
+
+
+def triage_alerts(state: ClusterState) -> list[ClusterState]:
+    """Split alerts into independent incident groups via connected-component BFS."""
+    alerting = {a["service"] for a in state.alerts}
+    visited: set[str] = set()
+    groups: list[set[str]] = []
+
+    for svc in alerting:
+        if svc in visited:
+            continue
+        group: set[str] = {svc}
+        queue = [svc]
+        while queue:
+            cur = queue.pop()
+            visited.add(cur)
+            for neighbor in _SERVICE_DEPS.get(cur, set()):
+                if neighbor in alerting and neighbor not in visited:
+                    group.add(neighbor)
+                    queue.append(neighbor)
+        groups.append(group)
+
+    sub_states = []
+    for i, group in enumerate(groups):
+        sub = ClusterState(
+            metrics=state.metrics,
+            alerts=[a for a in state.alerts if a["service"] in group],
+            logs=state.logs,
+            recent_deploys=state.recent_deploys,
+            root_cause_service=state.root_cause_service,
+            root_cause_summary=state.root_cause_summary,
+            scenario_name=f"{state.scenario_name}__group{i}",
+        )
+        sub_states.append(sub)
+    return sub_states or [state]
 
 
 def build_tools(state: ClusterState) -> list[StructuredTool]:
@@ -152,16 +197,9 @@ def build_tools(state: ClusterState) -> list[StructuredTool]:
 
     # ---- runbook server ----
     def runbook__search_runbooks(query: str) -> list:
-        """Search the runbook library for similar past incidents."""
-        library = {
-            "db-pool-exhaustion": "DB connection pool / slow query / missing index issues",
-            "memory-leak": "Unbounded cache / OOM / heap growth on services",
-            "high-cpu": "CPU saturation from traffic spikes",
-        }
-        q = query.lower()
-        hits = [{"slug": k, "summary": v} for k, v in library.items()
-                if any(w in v.lower() or w in k for w in q.split())]
-        return hits or [{"info": "no matching runbook — consider creating one"}]
+        """Search the runbook library semantically for similar past incidents."""
+        results = rag_search(query)
+        return results or [{"info": "no matching runbook — consider creating one"}]
 
     def runbook__create_runbook(slug: str, title: str, symptom: str,
                                 root_cause: str, fix: str) -> dict:
@@ -317,3 +355,29 @@ def run_agent(state: ClusterState, max_steps: int = 15, on_event=None) -> dict:
             "scenario": state.scenario_name,
         },
     }
+
+
+def run_multi_agent(state: ClusterState, max_steps: int = 15, on_event=None) -> list[dict]:
+    """
+    Triage alerts into independent incident groups and run one agent per group in parallel.
+    Events are tagged with incident_id and incident_total for the frontend.
+    """
+    groups = triage_alerts(state)
+    results: list[dict | None] = [None] * len(groups)
+    threads = []
+
+    for i, sub_state in enumerate(groups):
+        def worker(idx: int, gs: ClusterState):
+            def tagged_event(ev: dict):
+                if on_event:
+                    on_event({**ev, "incident_id": idx, "incident_total": len(groups)})
+            results[idx] = run_agent(gs, max_steps=max_steps, on_event=tagged_event)
+
+        t = threading.Thread(target=worker, args=(i, sub_state), daemon=True)
+        threads.append(t)
+        t.start()
+
+    for t in threads:
+        t.join()
+
+    return [r for r in results if r is not None]

@@ -39,7 +39,7 @@ export function useIncidentRun() {
           if (!chunk.startsWith("data: ")) continue;
           const ev = JSON.parse(chunk.slice(6));
 
-          if (ev.type === "alert")        setAlert(ev.alert);
+          if (ev.type === "alerts")       setAlert(ev.alerts);
           else if (ev.type === "ground_truth") setGroundTruth(ev);
           else if (ev.type === "done")    setRunning(false);
           else setEvents((prev) => [...prev, { ...ev, ts: Date.now() }]);
